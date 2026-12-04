@@ -8,7 +8,16 @@ if (args[0] === "--version") {
   process.exit(0);
 }
 if (args[0] === "models") {
-  process.stdout.write("Fetching available models...\nflash-x-high\tFlash X (High)\nflash-x-low\tFlash X (Low)\npro-y-medium\tPro Y (Medium)\nsolo-z\tSolo Z\n");
+  process.stdout.write("Fetching available models...\nflash-x-high\tFlash X (High)\nflash-x-low\tFlash X (Low)\npro-y-medium\tPro Y (Medium)\nsolo-z\tSolo Z\norch-n\tOrchestrator (Neon)\n");
+  process.exit(0);
+}
+if (args[0] === "usage") {
+  const bucket = (id, window, f) => ({ id, window, remaining_fraction: f });
+  const groups = [
+    { name: "Gemini Models", buckets: [bucket("g-w", "weekly", 0.979), bucket("g-5", "5h", 0.99)] },
+    { name: "Claude and GPT models", buckets: [bucket("c-w", "weekly", 1), bucket("c-5", "5h", 1)] }
+  ];
+  process.stdout.write(JSON.stringify({ status: "SUCCESS", command: { name: "usage", data: { groups } } }));
   process.exit(0);
 }
 if (process.env.FAKE_MODE === "no-auto" && args[args.indexOf("--mode") + 1] === "auto") {
@@ -29,7 +38,7 @@ if (args.includes("stream-json") && Number(process.env.FAKE_DELAY_MS || 0) > 0) 
   process.stdout.write(JSON.stringify({ event: "step_update", step_update: { step_index: 1, state: "DONE", step_type: "tool", tool_name: "view_file", tool_info: { parameters: { AbsolutePath: process.cwd() + "/a.py" } } } }) + "\n");
 }
 setTimeout(() => {
-  if (mode === "error") {
+  if (mode === "error" || (mode === "reject-model" && args.includes("--model"))) {
     process.stderr.write("error: invalid model selection\n");
     process.stdout.write(JSON.stringify({ conversation_id: "", status: "ERROR", error: "invalid model selection: nope" }));
     process.exit(1);

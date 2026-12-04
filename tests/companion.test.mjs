@@ -73,12 +73,12 @@ test("read-only question uses plan mode and sandbox, and leaves the model to agy
 
 test("--write uses auto mode by default and --effort strips the model effort suffix", () => {
   const box = sandbox();
-  const r = run(box, ["task", "--write", "--model", "gemini-4-argon-high", "--effort", "max", "--", "fix it"]);
+  const r = run(box, ["task", "--write", "--model", "gemini-4-neon-high", "--effort", "max", "--", "fix it"]);
   assert.equal(r.status, 0, r.stderr);
   const [c] = calls(box);
   assert.equal(flag(c.args, "--mode"), "auto");
   assert.ok(c.args.includes("--sandbox"));
-  assert.equal(flag(c.args, "--model"), "gemini-4-argon");
+  assert.equal(flag(c.args, "--model"), "gemini-4-neon");
   assert.equal(flag(c.args, "--effort"), "max");
 });
 
@@ -494,7 +494,7 @@ test("an explicit model with an effort suffix overrides the saved effort; explic
 
 test("setup rejects a model the account does not have and lists what is available", () => {
   const box = sandbox();
-  const r = run(box, ["setup", "--model gemini-4-argon"]);
+  const r = run(box, ["setup", "--model gemini-4-neon"]);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /not available on this Antigravity account\. Available: flash-x, pro-y, solo-z/);
   assert.ok(!fs.existsSync(path.join(box.data, "defaults.json")));
@@ -512,7 +512,7 @@ test("setup --reset-defaults goes back to agy's account default", () => {
 test("setup --json exposes model families for an interactive choice", () => {
   const box = sandbox();
   const report = JSON.parse(run(box, ["setup", "--json"]).stdout);
-  assert.deepEqual(report.agy.families.map((f) => f.model), ["flash-x", "pro-y", "solo-z"]);
+  assert.deepEqual(report.agy.families.map((f) => f.model), ["flash-x", "pro-y", "solo-z", "orch-n"]);
   assert.deepEqual(report.agy.families[0].efforts, ["high", "low"]);
   assert.equal(report.defaultModel, null);
 });
@@ -697,4 +697,48 @@ test("--add-dir must be an existing folder", () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /is not a folder/);
   assert.equal(calls(box).length, 0);
+});
+
+test("a saved default the account no longer offers is skipped so agy uses the account default", () => {
+  const box = sandbox();
+  fs.mkdirSync(box.data, { recursive: true });
+  fs.writeFileSync(path.join(box.data, "defaults.json"), JSON.stringify({ model: "gone-model", effort: "high" }));
+  const r = run(box, ["task", "--", "q"], { FAKE_MODE: "reject-model" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /answer to: q/);
+  assert.equal(calls(box).length, 2);
+  assert.equal(flag(calls(box)[0].args, "--model"), "gone-model");
+  assert.equal(flag(calls(box)[1].args, "--model"), undefined);
+  assert.equal(flag(calls(box)[1].args, "--effort"), undefined);
+  assert.match(r.stdout, /saved default gone-model is no longer offered/);
+  const e = run(box, ["task", "--model", "gone-model", "--", "q"], { FAKE_MODE: "reject-model" });
+  assert.match(e.stdout, /invalid model selection/);
+  assert.equal(calls(box).length, 3);
+  run(box, ["task", "--effort", "max", "--", "q"], { FAKE_MODE: "reject-model" });
+  assert.equal(flag(calls(box)[4].args, "--model"), undefined);
+  assert.equal(flag(calls(box)[4].args, "--effort"), "max");
+});
+
+test("a run with a saved default lists no models before starting agy", () => {
+  const box = sandbox();
+  fs.mkdirSync(box.data, { recursive: true });
+  fs.writeFileSync(path.join(box.data, "defaults.json"), JSON.stringify({ model: "flash-x", effort: "high" }));
+  run(box, ["task", "--", "q"]);
+  const all = fs.readFileSync(box.log, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(all.length, 1);
+  assert.equal(flag(all[0].args, "--model"), "flash-x");
+});
+
+test("setup shows the account quota from agy usage", () => {
+  const box = sandbox();
+  const r = run(box, ["setup", ""]);
+  assert.match(r.stdout, /Quota left: Gemini Models: weekly 98%, 5h 99%; Claude and GPT models: weekly 100%, 5h 100%/);
+  assert.equal(JSON.parse(run(box, ["setup", "--json"]).stdout).agy.quota[0].name, "Gemini Models");
+});
+
+test("setup keeps the parenthesized part of a model name when it is not an effort level", () => {
+  const box = sandbox();
+  const fams = JSON.parse(run(box, ["setup", "--json"]).stdout).agy.families;
+  assert.equal(fams.find((f) => f.model === "orch-n").name, "Orchestrator (Neon)");
+  assert.equal(fams.find((f) => f.model === "flash-x").name, "Flash X");
 });

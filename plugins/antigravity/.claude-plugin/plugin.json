@@ -1,7 +1,7 @@
 {
   "name": "antigravity",
-  "version": "0.1.0",
-  "description": "Ask Google Antigravity (any model your account offers, such as Gemini 4 Argon) for second opinions, reviews and delegated tasks from Claude Code.",
+  "version": "0.2.0",
+  "description": "Ask Google Antigravity (any model your account offers, such as Gemini 4 Neon) for second opinions, reviews and delegated tasks from Claude Code.",
   "author": { "name": "Aleksandar Marinkovic" },
   "license": "MIT",
   "keywords": ["antigravity", "gemini", "agy", "code-review", "second-opinion"]

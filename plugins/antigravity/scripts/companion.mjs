@@ -15,6 +15,7 @@ const BACKENDS = ["agy", "gemini"];
 const AGY_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const AGY_PERMISSIONS = ["auto", "accept-edits", "dangerous"];
 const AUTO_UNAVAILABLE = /--mode auto is not available/;
+const MODEL_REJECTED = /invalid model selection/;
 const INLINE_LIMIT = 100 * 1024;
 const GEMINI_STDIN_LIMIT = 7 * 1024 * 1024;
 const UNTRACKED_LIMIT = 24 * 1024;
@@ -302,7 +303,7 @@ function resolveModel(backend, model, effort) {
   const chosen = model || process.env.ANTIGRAVITY_COMPANION_MODEL || saved.model || "";
   const suffix = new RegExp(`-(${AGY_EFFORTS.join("|")})$`);
   const level = effort || (suffix.test(chosen) ? null : process.env.ANTIGRAVITY_COMPANION_EFFORT || saved.effort || null);
-  return { model: level ? chosen.replace(suffix, "") : chosen, effort: level };
+  return { model: level ? chosen.replace(suffix, "") : chosen, effort: level, savedModel: !model && !process.env.ANTIGRAVITY_COMPANION_MODEL && Boolean(saved.model), explicitEffort: Boolean(effort) };
 }
 
 function fileInputNote(file) {
@@ -625,6 +626,14 @@ async function executeJob(dir, job) {
     saveJob(dir, job);
     result = await runBackend(job, dir);
   }
+  if (job.backend === "agy" && job.savedModel && MODEL_REJECTED.test(result.error || "") && loadJob(dir, job.id)?.status !== "cancelled") {
+    const rejected = job.model;
+    job.model = "";
+    if (!job.explicitEffort) job.effort = null;
+    saveJob(dir, job);
+    result = await runBackend(job, dir);
+    if (result.ok) result.error = `The saved default ${rejected} is no longer offered by Antigravity, so the account default model answered. Run /antigravity:setup --choose to pick a new default.`;
+  }
   const remainingMs = durationMs(job.request.timeout) - (Date.now() - started);
   const retry =
     job.backend === "agy" && result.ok && !result.text && result.structured == null &&
@@ -782,8 +791,7 @@ async function cmdTask(args) {
     title: `${backend === "agy" ? "Antigravity" : "Gemini"} ${opts.write ? "task" : "question"}`,
     summary: prompt.replace(/\s+/g, " ").slice(0, 80),
     backend,
-    model: choice.model,
-    effort: choice.effort,
+    ...choice,
     write: Boolean(opts.write),
     permission: opts.write ? permission : null,
     request: { prompt, resume, timeout: opts.timeout || JOB_TIMEOUT, addDirs: opts["add-dir"] ? [path.resolve(opts["add-dir"])] : [] }
@@ -874,8 +882,7 @@ async function cmdReview(kind, argv) {
     summary: `${target.label}${rest.length ? ` · focus: ${focus.slice(0, 60)}` : ""}`,
     target: target.label,
     backend,
-    model: choice.model,
-    effort: choice.effort,
+    ...choice,
     write: false,
     request: {
       prompt,
@@ -1039,7 +1046,7 @@ function checkAgy() {
   for (const [id, label = id] of rows) {
     const base = id.replace(suffix, "");
     let fam = families.find((f) => f.model === base);
-    if (!fam) families.push((fam = { model: base, name: label.replace(/\s*\([^)]*\)\s*$/, ""), efforts: [] }));
+    if (!fam) families.push((fam = { model: base, name: base === id ? label : label.replace(/\s*\([^)]*\)\s*$/, ""), efforts: [] }));
     if (base !== id) fam.efforts.push(id.slice(base.length + 1));
   }
   return { ready: true, installed: true, path: found, version, models: rows.map(([id]) => id), families, detail: `signed in, ${rows.length} models` };
@@ -1096,6 +1103,7 @@ async function cmdSetup(args) {
     }
   }
   const agy = checkAgy();
+  if (agy.ready) agy.quota = agyQuota(agy.path);
   const gemini = checkGemini();
   if (opts["reset-defaults"]) {
     fs.rmSync(defaultsFile(), { force: true });
@@ -1157,6 +1165,7 @@ async function cmdSetup(args) {
     `- Node ${report.node}`,
     `- agy: ${agy.detail}${agy.version ? ` (v${agy.version})` : ""}`,
     ...(agy.families || []).map((f) => `    ${f.model}${f.efforts.length ? ` (effort: ${f.efforts.join(", ")})` : ""} — ${f.name}`),
+    ...(agy.quota ? [`- Quota left: ${agy.quota.map((g) => `${g.name}: ${Object.entries(g.left).map(([w, p]) => `${w} ${p}%`).join(", ")}`).join("; ")}`] : []),
     `- gemini: ${gemini.detail}${gemini.version ? ` (v${gemini.version})` : ""}`,
     `- Default for all projects: ${report.defaultBackend} · ${report.defaultModel || "agy account default model"}${report.defaultEffort ? ` · effort ${report.defaultEffort}` : ""}`,
     `- Write permission for all projects: ${report.defaultPermission}${savedNow.autoModeUnavailable && (savedNow.permission || "auto") === "auto" ? " (auto mode is not available on this account)" : ""}`,
@@ -1317,4 +1326,16 @@ function resolvePermission(permission) {
   const saved = readJson(defaultsFile(), {});
   const chosen = permission || saved.permission || "auto";
   return !permission && chosen === "auto" && saved.autoModeUnavailable ? "accept-edits" : chosen;
+}
+
+function agyQuota(bin) {
+  const r = spawnSync(bin, ["usage", "--output-format", "json"], { encoding: "utf8", timeout: 30000, input: "" });
+  try {
+    const groups = JSON.parse(r.stdout).command.data.groups
+      .map((g) => ({ name: g.name, left: Object.fromEntries(g.buckets.filter((b) => typeof b.remaining_fraction === "number").map((b) => [b.window, Math.round(b.remaining_fraction * 100)])) }))
+      .filter((g) => Object.keys(g.left).length);
+    return groups.length ? groups : null;
+  } catch {
+    return null;
+  }
 }

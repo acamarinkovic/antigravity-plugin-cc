@@ -1,6 +1,6 @@
 # Antigravity for Claude Code
 
-Ask Google Antigravity what it thinks without leaving Claude Code. Get a second opinion, a structured code review, an adversarial review, or hand a whole task over, using whichever models your Antigravity account offers (for example Gemini 4 Argon, Gemini Flash or Claude models). Antigravity runs on your own sign-in, so no API key is needed and no extra API tokens are billed.
+Ask Google Antigravity what it thinks without leaving Claude Code. Get a second opinion, a structured code review, an adversarial review, or hand a whole task over, using whichever models your Antigravity account offers (for example Gemini 4 Neon, Carbon or Hydrogen, the Orchestrator models, or Claude Opus and Sonnet). Antigravity runs on your own sign-in, so no API key is needed and no extra API tokens are billed.
 
 This is an unofficial community plugin. It is not affiliated with or endorsed by Google or Anthropic. It drives the `agy` CLI that ships with Antigravity, and can optionally use Gemini CLI as a second backend.
 
@@ -26,12 +26,12 @@ Accounts differ, so nothing is hard-coded: until you choose, the plugin lets `ag
 
 ```text
 /antigravity:setup --choose                              # pick from your account's models interactively
-/antigravity:setup --model gemini-4-argon --effort high  # or set it directly
+/antigravity:setup --model gemini-4-neon --effort high   # or set it directly
 /antigravity:setup --reset-defaults                      # back to agy's account default
 /antigravity:setup --permission dangerous                # write tasks skip agy's permission checks
 ```
 
-`setup` checks the model against `agy models` before saving it. `--model` and `--effort` on a single command still override the saved default. Every answer ends with the model that actually ran.
+`setup` checks the model against `agy models` before saving it and shows how much of your Antigravity quota is left (`agy usage`). When Google retires a model you saved (as it did with Gemini 4 Argon) and `agy` rejects it, the run is repeated once on the account's default model with a note in the answer, and `setup` tells you to choose again. A model you pass with `--model` is never swapped. `--model` and `--effort` on a single command still override the saved default. Every answer ends with the model that actually ran.
 
 ## Commands
 
@@ -50,7 +50,7 @@ Common options (they go before the question or focus text):
 
 - `--background` runs detached; follow it with `status` and `result`.
 - `--resume` continues the last Antigravity conversation of this Claude session; `--fresh` starts a new one.
-- `--model <id>` picks a model for this command, as a family (`gemini-4-argon`) or a full id with a level (`gemini-4-argon-high`). `/antigravity:setup` lists what your account has.
+- `--model <id>` picks a model for this command, as a family (`gemini-4-neon`) or a full id with a level (`gemini-4-neon-high`). `/antigravity:setup` lists what your account has.
 - `--effort low|medium|high|xhigh|max` (agy only) sets reasoning effort and overrides the effort suffix of the model id.
 - `--backend agy|gemini` selects the CLI.
 - For reviews: `--base <ref>` and `--scope auto|working-tree|branch`.
@@ -62,7 +62,7 @@ Examples:
 /antigravity:ask --resume And what would you change first?
 /antigravity:review --background
 /antigravity:adversarial-review --base main tenant isolation
-/antigravity:rescue --model gemini-4-argon-high the flaky test in tests/api.test.ts, find the cause and fix it
+/antigravity:rescue --model gemini-4-neon-high the flaky test in tests/api.test.ts, find the cause and fix it
 ```
 
 ## What Antigravity can and cannot do
