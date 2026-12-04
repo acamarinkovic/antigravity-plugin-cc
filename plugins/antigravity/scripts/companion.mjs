@@ -1329,7 +1329,7 @@ function resolvePermission(permission) {
 }
 
 function agyQuota(bin) {
-  const r = spawnSync(bin, ["usage", "--output-format", "json"], { encoding: "utf8", timeout: 30000, input: "" });
+  const r = spawnSync(bin, ["usage", "--output-format", "json"], { encoding: "utf8", timeout: 10000, input: "" });
   try {
     const groups = JSON.parse(r.stdout).command.data.groups
       .map((g) => ({ name: g.name, left: Object.fromEntries(g.buckets.filter((b) => typeof b.remaining_fraction === "number").map((b) => [b.window, Math.round(b.remaining_fraction * 100)])) }))
